@@ -44,14 +44,14 @@ if(NOT QV_DISABLE_ONLINE_VERSION_CHECK)
     list(APPEND TEST_SOURCES ../src/updatechecker.cpp)
 endif()
 
-# Application code and resources, built once and shared by the test executables
-add_library(qviewtestobjects OBJECT ${TEST_SOURCES} ../resources/resources.qrc)
+# Application code, built once and shared by the test executables
+add_library(qviewtestlib STATIC ${TEST_SOURCES})
 
 # Add include directory for source headers
-target_include_directories(qviewtestobjects PUBLIC ../src)
+target_include_directories(qviewtestlib PUBLIC ../src)
 
 # Link to Qt libraries
-target_link_libraries(qviewtestobjects PUBLIC
+target_link_libraries(qviewtestlib PUBLIC
     Qt${QT_VERSION_MAJOR}::Core
     Qt${QT_VERSION_MAJOR}::Gui
     Qt${QT_VERSION_MAJOR}::Network
@@ -62,17 +62,17 @@ target_link_libraries(qviewtestobjects PUBLIC
 
 # Platform-specific libraries
 if(WIN32 AND NOT NO_WIN32)
-    target_compile_definitions(qviewtestobjects PUBLIC WIN32_LOADED)
+    target_compile_definitions(qviewtestlib PUBLIC WIN32_LOADED)
 elseif(APPLE AND NOT NO_COCOA)
-    target_compile_definitions(qviewtestobjects PUBLIC COCOA_LOADED)
+    target_compile_definitions(qviewtestlib PUBLIC COCOA_LOADED)
 endif()
 
 if(PLATFORM_SPECIFIC_LIBS)
-    target_link_libraries(qviewtestobjects PUBLIC ${PLATFORM_SPECIFIC_LIBS})
+    target_link_libraries(qviewtestlib PUBLIC ${PLATFORM_SPECIFIC_LIBS})
 endif()
 
 # Add compile definitions
-target_compile_definitions(qviewtestobjects PUBLIC
+target_compile_definitions(qviewtestlib PUBLIC
     "VERSION=${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}"
     "QV_VERSION_STRING=\"${PROJECT_VERSION}\""
     QT_DEPRECATED_WARNINGS
@@ -80,14 +80,14 @@ target_compile_definitions(qviewtestobjects PUBLIC
 )
 
 if(NOT QV_DISABLE_ONLINE_VERSION_CHECK)
-    target_compile_definitions(qviewtestobjects PUBLIC QV_DISABLE_ONLINE_VERSION_CHECK)
+    target_compile_definitions(qviewtestlib PUBLIC QV_DISABLE_ONLINE_VERSION_CHECK)
 endif()
 
-# Test executables
-add_executable(actionmanagertests tst_actionmanagertests.cpp)
-target_link_libraries(actionmanagertests PRIVATE qviewtestobjects)
+# Test executables. Resources in a static library would not be registered, so each one has its own.
+add_executable(actionmanagertests tst_actionmanagertests.cpp ../resources/resources.qrc)
+target_link_libraries(actionmanagertests PRIVATE qviewtestlib)
 add_test(NAME ActionManagerTests COMMAND actionmanagertests)
 
-add_executable(featuretests tst_featuretests.cpp)
-target_link_libraries(featuretests PRIVATE qviewtestobjects)
+add_executable(featuretests tst_featuretests.cpp ../resources/resources.qrc)
+target_link_libraries(featuretests PRIVATE qviewtestlib)
 add_test(NAME FeatureTests COMMAND featuretests)
