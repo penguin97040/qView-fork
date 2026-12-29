@@ -17,6 +17,10 @@ QVApplication::QVApplication(int &argc, char **argv) : QApplication(argc, argv)
     connect(&actionManager, &ActionManager::recentsMenuUpdated, this,
             &QVApplication::recentsMenuUpdated);
 
+    connect(&settingsManager, &SettingsManager::settingsUpdated, this,
+            &QVApplication::updateSingleInstance);
+    connect(&singleInstance, &SingleInstance::filesReceived, this, &QVApplication::openFromOutside);
+
 #ifndef QV_DISABLE_ONLINE_VERSION_CHECK
     connect(&updateChecker, &UpdateChecker::checkedUpdates, this, &QVApplication::checkedUpdates);
 #endif // QV_DISABLE_ONLINE_VERSION_CHECK
@@ -82,7 +86,10 @@ bool QVApplication::event(QEvent *event)
 {
     if (event->type() == QEvent::FileOpen) {
         auto *openEvent = static_cast<QFileOpenEvent *>(event);
-        openFile(getMainWindow(true), openEvent->file());
+        if (settingsManager.getBool(SettingsManager::Setting::ReuseWindow))
+            openInExistingWindow(openEvent->file());
+        else
+            openFile(getMainWindow(true), openEvent->file());
     } else if (event->type() == QEvent::ApplicationStateChange) {
         auto *stateEvent = static_cast<QApplicationStateChangeEvent *>(event);
         if (stateEvent->applicationState() == Qt::ApplicationActive)
@@ -179,6 +186,53 @@ MainWindow *QVApplication::getMainWindow(bool shouldBeEmpty)
     // If there are no valid ones, make a new one.
     auto *window = newWindow();
     return window;
+}
+
+bool QVApplication::handOffToRunningInstance(const QStringList &files)
+{
+    if (!settingsManager.getBool(SettingsManager::Setting::ReuseWindow))
+        return false;
+
+    QStringList absoluteFiles;
+    for (const auto &file : files)
+        absoluteFiles << SingleInstance::absolutePath(file);
+
+    return singleInstance.handOff(absoluteFiles);
+}
+
+void QVApplication::openFromOutside(const QStringList &files)
+{
+    if (files.isEmpty()) {
+        newWindow()->activateWindow();
+        return;
+    }
+
+    for (const auto &file : files)
+        openInExistingWindow(file);
+}
+
+void QVApplication::openInExistingWindow(const QString &file)
+{
+    auto *window = getMainWindow(false);
+
+    // Only a window that has never been asked to show an image should resize to fit it
+    if (!window->getCurrentFileDetails().isLoadRequested)
+        window->setJustLaunchedWithImage(true);
+    window->openFileWhenReady(file);
+
+    // Clear only the minimised state, so that maximised and full screen windows stay that way
+    window->setWindowState(window->windowState() & ~Qt::WindowMinimized);
+    window->show();
+    window->raise();
+    window->activateWindow();
+}
+
+void QVApplication::updateSingleInstance()
+{
+    if (settingsManager.getBool(SettingsManager::Setting::ReuseWindow))
+        singleInstance.startServer();
+    else
+        singleInstance.stopServer();
 }
 
 void QVApplication::checkUpdates(bool isStartupCheck)

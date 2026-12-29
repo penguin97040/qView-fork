@@ -181,6 +181,7 @@ QMenuBar *ActionManager::buildMenuBar(QWidget *parent)
     fileMenu->addMenu(buildOpenWithMenu(fileMenu));
     addCloneOfAction(fileMenu, "opencontainingfolder");
     addCloneOfAction(fileMenu, "showfileinfo");
+    addCloneOfAction(fileMenu, "setwallpaper");
     fileMenu->addSeparator();
     addCloneOfAction(fileMenu, "quit");
 
@@ -575,6 +576,8 @@ void ActionManager::actionTriggered(QAction *triggeredAction, MainWindow *releva
         relevantWindow->openContainingFolder();
     } else if (key == "showfileinfo") {
         relevantWindow->showFileInfo();
+    } else if (key == "setwallpaper") {
+        relevantWindow->setAsWallpaper();
     } else if (key == "delete") {
         relevantWindow->askDeleteFile(false);
     } else if (key == "deletepermanent") {
@@ -679,6 +682,13 @@ void ActionManager::initializeActionLibrary()
             new QAction(QIcon::fromTheme("document-properties"), tr("Show File &Info"));
     showFileInfoAction->setData({ "disable" });
     actionLibrary.insert("showfileinfo", showFileInfoAction);
+
+#ifdef WIN32_LOADED
+    auto *setWallpaperAction =
+            new QAction(QIcon::fromTheme("preferences-desktop-wallpaper"), tr("Set as &Wallpaper"));
+    setWallpaperAction->setData({ "disable" });
+    actionLibrary.insert("setwallpaper", setWallpaperAction);
+#endif
 
     auto *deleteAction = new QAction(QIcon::fromTheme("edit-delete"), tr("&Move to Trash"));
 #ifdef Q_OS_WIN

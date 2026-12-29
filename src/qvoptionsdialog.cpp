@@ -188,6 +188,8 @@ void QVOptionsDialog::syncSettings(bool defaults, bool makeConnections)
     syncCheckbox(ui->quitOnLastWindowCheckbox, "quitonlastwindow", defaults, makeConnections);
     // ctrldragwindow
     syncCheckbox(ui->ctrlDragCheckbox, "ctrldragwindow", defaults, makeConnections);
+    // reusewindow
+    syncCheckbox(ui->reuseWindowCheckbox, "reusewindow", defaults, makeConnections);
     // menubarenabled
     syncCheckbox(ui->menubarCheckbox, "menubarenabled", defaults, makeConnections);
     // fullscreendetails

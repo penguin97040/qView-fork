@@ -2,6 +2,15 @@
 
 <p align=center>qView is an image viewer designed with minimalism and usability in mind.</p>
 
+## About this fork
+
+This is an unofficial fork of [qView](https://github.com/jurplel/qView). It adds:
+
+- **Set as Wallpaper** in the right-click menu.
+- **Open images in the existing window**, a setting under Settings > Window that is off by default.
+
+Windows x64 installers are on the [latest release](../../releases/latest) page. Running one updates an existing qView installation in place. The downloads linked below are the official upstream builds, without these additions.
+
 <h3 align=center>
     <a href="https://interversehq.com/qview/">Visit the website</a>
 </h3>

@@ -17,6 +17,12 @@ public:
     static QStringList getCommandLineArgs();
 
     static QByteArray getIccProfileForWindow(const QWindow *window);
+
+    static bool setWallpaper(const QString &path);
+
+    static quint32 getSessionId();
+
+    static void allowPipeServerToTakeForeground(qintptr pipeHandle);
 };
 
 #endif // QVWIN32FUNCTIONS_H

@@ -63,6 +63,8 @@ set(PROJECT_SOURCES
     src/actionmanager.cpp
     src/settingsmanager.cpp
     src/shortcutmanager.cpp
+    src/singleinstance.cpp
+    src/wallpaper.cpp
 )
 
 # Header files
@@ -81,6 +83,8 @@ set(PROJECT_HEADERS
     src/actionmanager.h
     src/settingsmanager.h
     src/shortcutmanager.h
+    src/singleinstance.h
+    src/wallpaper.h
 )
 
 # UI form files

@@ -150,6 +150,27 @@ QStringList QVWin32Functions::getCommandLineArgs()
     return result;
 }
 
+bool QVWin32Functions::setWallpaper(const QString &path)
+{
+    QString nativePath = QDir::toNativeSeparators(path);
+    return SystemParametersInfoW(SPI_SETDESKWALLPAPER, 0, const_cast<ushort *>(nativePath.utf16()),
+                                 SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
+}
+
+quint32 QVWin32Functions::getSessionId()
+{
+    DWORD sessionId = 0;
+    ProcessIdToSessionId(GetCurrentProcessId(), &sessionId);
+    return sessionId;
+}
+
+void QVWin32Functions::allowPipeServerToTakeForeground(qintptr pipeHandle)
+{
+    ULONG processId = 0;
+    if (GetNamedPipeServerProcessId(reinterpret_cast<HANDLE>(pipeHandle), &processId))
+        AllowSetForegroundWindow(processId);
+}
+
 QByteArray QVWin32Functions::getIccProfileForWindow(const QWindow *window)
 {
     QByteArray result;

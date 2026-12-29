@@ -5,6 +5,7 @@
 #include "settingsmanager.h"
 #include "shortcutmanager.h"
 #include "actionmanager.h"
+#include "singleinstance.h"
 #include "updatechecker.h"
 #include "qvoptionsdialog.h"
 #include "qvaboutdialog.h"
@@ -50,6 +51,19 @@ public:
     static MainWindow *newWindow();
 
     MainWindow *getMainWindow(bool shouldBeEmpty);
+
+    // Returns true if another process will open the files, so this one can exit
+    bool handOffToRunningInstance(const QStringList &files);
+
+    // Handles files passed on by another process. An empty list asks for a new window.
+    void openFromOutside(const QStringList &files);
+
+    void openInExistingWindow(const QString &file);
+
+    // Starts or stops listening to match the setting
+    void updateSingleInstance();
+
+    SingleInstance &getSingleInstance() { return singleInstance; }
 
     void checkUpdates(bool isStartupCheck);
 
@@ -106,6 +120,8 @@ private:
     SettingsManager settingsManager;
     ActionManager actionManager;
     ShortcutManager shortcutManager;
+
+    SingleInstance singleInstance;
 
     QPointer<QVOptionsDialog> optionsDialog;
     QPointer<QVWelcomeDialog> welcomeDialog;

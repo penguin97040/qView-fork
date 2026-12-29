@@ -3,6 +3,8 @@
 #include "qvapplication.h"
 #include "qvcocoafunctions.h"
 #include "qvrenamedialog.h"
+#include "qvwin32functions.h"
+#include "wallpaper.h"
 
 #include <QFileDialog>
 #include <QMessageBox>
@@ -32,6 +34,8 @@
 #include <QNetworkRequest>
 #include <QNetworkReply>
 #include <QTemporaryFile>
+#include <QMutex>
+#include <QStandardPaths>
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWindow)
 {
@@ -90,6 +94,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     contextMenu->addMenu(actionManager.buildOpenWithMenu(contextMenu));
     actionManager.addCloneOfAction(contextMenu, "opencontainingfolder");
     actionManager.addCloneOfAction(contextMenu, "showfileinfo");
+    actionManager.addCloneOfAction(contextMenu, "setwallpaper");
     contextMenu->addSeparator();
     actionManager.addCloneOfAction(contextMenu, "rename");
     actionManager.addCloneOfAction(contextMenu, "delete");
@@ -326,6 +331,26 @@ void MainWindow::openFile(const QString &fileName)
     cancelSlideshow();
 }
 
+void MainWindow::openFileWhenReady(const QString &fileName)
+{
+    // A load request made while another is in progress is ignored, so hold on to it until then
+    if (graphicsView->isLoading()) {
+        pendingFile = fileName;
+        return;
+    }
+
+    pendingFile.clear();
+    openFile(fileName);
+}
+
+void MainWindow::openPendingFile()
+{
+    // Copied because openFileWhenReady changes pendingFile
+    const QString fileName = pendingFile;
+    if (!fileName.isEmpty())
+        openFileWhenReady(fileName);
+}
+
 void MainWindow::settingsUpdated()
 {
     auto &settingsManager = qvApp->getSettingsManager();
@@ -402,6 +427,10 @@ void MainWindow::fileChanged()
 
     // repaint to handle error message
     update();
+
+    // Queued so that the current load is completely finished first
+    if (!pendingFile.isEmpty())
+        QTimer::singleShot(0, this, &MainWindow::openPendingFile);
 }
 
 void MainWindow::disableActions()
@@ -768,6 +797,45 @@ void MainWindow::showFileInfo()
     refreshProperties();
     info->show();
     info->raise();
+}
+
+void MainWindow::setAsWallpaper()
+{
+#ifdef WIN32_LOADED
+    if (!getCurrentFileDetails().isPixmapLoaded)
+        return;
+
+    const QString filePath = getCurrentFileDetails().fileInfo.absoluteFilePath();
+    const QString fileName = getCurrentFileDetails().fileInfo.fileName();
+    const QString outputDir =
+            QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+
+    // Render vector images large enough for the biggest screen
+    int vectorSize = 0;
+    const auto screens = QGuiApplication::screens();
+    for (const auto &screen : screens) {
+        const QSize size = screen->size() * screen->devicePixelRatio();
+        vectorSize = qMax(vectorSize, qMax(size.width(), size.height()));
+    }
+
+    auto *watcher = new QFutureWatcher<bool>(this);
+    connect(watcher, &QFutureWatcher<bool>::finished, this, [this, watcher, fileName]() {
+        if (!watcher->result()) {
+            QMessageBox::critical(this, tr("Error"),
+                                  tr("Can't set %1 as the wallpaper.").arg(fileName));
+        }
+        watcher->deleteLater();
+    });
+
+    watcher->setFuture(QtConcurrent::run([filePath, outputDir, vectorSize]() {
+        // One at a time, so that one request can't delete another's file before it is used
+        static QMutex mutex;
+        const QMutexLocker locker(&mutex);
+
+        const QString preparedPath = Wallpaper::prepare(filePath, outputDir, vectorSize);
+        return !preparedPath.isEmpty() && QVWin32Functions::setWallpaper(preparedPath);
+    }));
+#endif
 }
 
 void MainWindow::askDeleteFile(bool permanent)

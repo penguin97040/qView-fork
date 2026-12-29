@@ -54,6 +54,7 @@ public:
     {
         return imageCore.getCurrentFileDetails();
     }
+    bool isLoading() const { return imageCore.isLoading(); }
     const QPixmap &getLoadedPixmap() const { return imageCore.getLoadedPixmap(); }
     const QMovie &getLoadedMovie() const { return imageCore.getLoadedMovie(); }
 

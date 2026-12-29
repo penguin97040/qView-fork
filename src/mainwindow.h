@@ -61,6 +61,8 @@ public:
 
     void showFileInfo();
 
+    void setAsWallpaper();
+
     void askDeleteFile(bool permanent);
 
     void deleteFile(bool permanent);
@@ -125,6 +127,9 @@ public:
 public slots:
     void openFile(const QString &fileName);
 
+    // Like openFile, but waits for any load in progress instead of being ignored
+    void openFileWhenReady(const QString &fileName);
+
     void toggleSlideshow();
 
     void slideshowAction();
@@ -159,6 +164,10 @@ protected slots:
     void shortcutsUpdated();
 
 private:
+    void openPendingFile();
+
+    QString pendingFile;
+
     Ui::MainWindow *ui;
     QVGraphicsView *graphicsView;
 

@@ -32,11 +32,16 @@ int main(int argc, char *argv[])
     parser.process(app);
 #endif
 
+    if (app.handOffToRunningInstance(parser.positionalArguments().mid(0, 1)))
+        return 0;
+
     auto *window = QVApplication::newWindow();
     if (!parser.positionalArguments().isEmpty())
         QVApplication::openFile(window, parser.positionalArguments().constFirst(), true);
 
     const int ret = QApplication::exec();
+    // There is no event loop left to answer with, so let new processes open their own windows
+    app.getSingleInstance().stopServer();
     // Background tasks create QPixmaps; they must finish while the application object still exists.
     QThreadPool::globalInstance()->waitForDone();
     return ret;

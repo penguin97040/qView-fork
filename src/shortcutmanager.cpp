@@ -60,6 +60,9 @@ void ShortcutManager::initializeShortcutsList()
                            "showfileinfo",
                            QStringList(QKeySequence(Qt::Key_I).toString()),
                            {} });
+#ifdef WIN32_LOADED
+    shortcutsList.append({ tr("Set as Wallpaper"), "setwallpaper", {}, {} });
+#endif
     shortcutsList.append(
             { tr("Restore from Trash"), "undo", keyBindingsToStringList(QKeySequence::Undo), {} });
 #ifdef Q_OS_WIN

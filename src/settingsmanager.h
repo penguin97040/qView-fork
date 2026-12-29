@@ -28,6 +28,7 @@ public:
         MenuBarEnabled,
         FullScreenDetails,
         CtrlDragWindow,
+        ReuseWindow,
         // Image settings
         FilteringEnabled,
         ScalingEnabled,
