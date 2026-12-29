@@ -55,7 +55,7 @@ public:
     // Returns true if another process will open the files, so this one can exit
     bool handOffToRunningInstance(const QStringList &files);
 
-    // Handles files passed on by another process. An empty list asks for a new window.
+    // Handles files passed on by another process
     void openFromOutside(const QStringList &files);
 
     void openInExistingWindow(const QString &file);
@@ -122,6 +122,7 @@ private:
     ShortcutManager shortcutManager;
 
     SingleInstance singleInstance;
+    QTimer singleInstanceTimer;
 
     QPointer<QVOptionsDialog> optionsDialog;
     QPointer<QVWelcomeDialog> welcomeDialog;

@@ -810,3 +810,11 @@ void QVGraphicsView::rotateImage(int rotation)
 {
     imageCore.rotateImage(rotation);
 }
+
+void QVGraphicsView::resetOrientation()
+{
+    imageCore.resetRotation();
+
+    const QTransform current = transform();
+    scale(current.m11() < 0 ? -1 : 1, current.m22() < 0 ? -1 : 1);
+}

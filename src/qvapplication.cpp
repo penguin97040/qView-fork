@@ -20,6 +20,9 @@ QVApplication::QVApplication(int &argc, char **argv) : QApplication(argc, argv)
     connect(&settingsManager, &SettingsManager::settingsUpdated, this,
             &QVApplication::updateSingleInstance);
     connect(&singleInstance, &SingleInstance::filesReceived, this, &QVApplication::openFromOutside);
+    // Another process may own the name now but exit later, so keep trying
+    singleInstanceTimer.setInterval(2000);
+    connect(&singleInstanceTimer, &QTimer::timeout, this, &QVApplication::updateSingleInstance);
 
 #ifndef QV_DISABLE_ONLINE_VERSION_CHECK
     connect(&updateChecker, &UpdateChecker::checkedUpdates, this, &QVApplication::checkedUpdates);
@@ -197,16 +200,16 @@ bool QVApplication::handOffToRunningInstance(const QStringList &files)
     for (const auto &file : files)
         absoluteFiles << SingleInstance::absolutePath(file);
 
-    return singleInstance.handOff(absoluteFiles);
+    // Without a file, keep a separate process so that exiting one window leaves the other open
+    if (!absoluteFiles.isEmpty() && singleInstance.handOff(absoluteFiles))
+        return true;
+
+    updateSingleInstance();
+    return false;
 }
 
 void QVApplication::openFromOutside(const QStringList &files)
 {
-    if (files.isEmpty()) {
-        newWindow()->activateWindow();
-        return;
-    }
-
     for (const auto &file : files)
         openInExistingWindow(file);
 }
@@ -229,10 +232,15 @@ void QVApplication::openInExistingWindow(const QString &file)
 
 void QVApplication::updateSingleInstance()
 {
-    if (settingsManager.getBool(SettingsManager::Setting::ReuseWindow))
-        singleInstance.startServer();
-    else
+    if (settingsManager.getBool(SettingsManager::Setting::ReuseWindow)) {
+        if (singleInstance.startServer())
+            singleInstanceTimer.stop();
+        else if (!singleInstanceTimer.isActive())
+            singleInstanceTimer.start();
+    } else {
+        singleInstanceTimer.stop();
         singleInstance.stopServer();
+    }
 }
 
 void QVApplication::checkUpdates(bool isStartupCheck)

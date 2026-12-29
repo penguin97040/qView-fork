@@ -142,6 +142,16 @@ SingleInstance::SendResult SingleInstance::send(const QStringList &files, int ti
     if (!socket.getChar(&reply) || reply != Acknowledgement)
         return SendResult::Failed;
 
+    // The owner only opens the files once this arrives. If we gave up waiting and opened them
+    // ourselves, they would otherwise open twice.
+    socket.putChar(Acknowledgement);
+    while (socket.bytesToWrite() > 0) {
+        if (!socket.waitForBytesWritten(ConnectTimeoutMs))
+            return SendResult::Failed;
+    }
+    if (socket.state() != QLocalSocket::UnconnectedState)
+        socket.waitForDisconnected(ConnectTimeoutMs);
+
     return SendResult::Delivered;
 }
 
@@ -227,10 +237,17 @@ void SingleInstance::readMessage(QLocalSocket *socket)
         return;
     }
 
-    // One message per connection
+    // One message per connection, acted on once the client confirms that it is still waiting
     socket->disconnect(SIGNAL(readyRead()));
+    connect(socket, &QLocalSocket::readyRead, this, [this, socket, files]() {
+        char reply = 0;
+        if (!socket->getChar(&reply))
+            return;
+
+        dropSocket(socket);
+        if (reply == Acknowledgement)
+            emit filesReceived(files);
+    });
     socket->putChar(Acknowledgement);
     socket->flush();
-
-    emit filesReceived(files);
 }

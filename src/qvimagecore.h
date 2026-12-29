@@ -107,6 +107,8 @@ public:
     void setSpeed(int desiredSpeed);
 
     void rotateImage(int rotation);
+    // Applies from the next image that loads
+    void resetRotation() { currentRotation = 0; }
     QImage matchCurrentRotation(const QImage &imageToRotate);
     QPixmap matchCurrentRotation(const QPixmap &pixmapToRotate);
 

@@ -127,7 +127,7 @@ public:
 public slots:
     void openFile(const QString &fileName);
 
-    // Like openFile, but waits for any load in progress instead of being ignored
+    // Opens a file from outside the window, once any load or dialog in progress has finished
     void openFileWhenReady(const QString &fileName);
 
     void toggleSlideshow();
@@ -166,7 +166,11 @@ protected slots:
 private:
     void openPendingFile();
 
+    // Whether a dialog that may act on the current image is open
+    bool hasImageDialog() const;
+
     QString pendingFile;
+    QTimer *pendingFileTimer;
 
     Ui::MainWindow *ui;
     QVGraphicsView *graphicsView;

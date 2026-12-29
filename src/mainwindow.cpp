@@ -83,6 +83,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     slideshowTimer = new QTimer(this);
     connect(slideshowTimer, &QTimer::timeout, this, &MainWindow::slideshowAction);
 
+    // Timer for opening a file that arrived at a bad moment
+    pendingFileTimer = new QTimer(this);
+    pendingFileTimer->setSingleShot(true);
+    pendingFileTimer->setInterval(50);
+    connect(pendingFileTimer, &QTimer::timeout, this, &MainWindow::openPendingFile);
+
     // Context menu
     auto &actionManager = qvApp->getActionManager();
 
@@ -333,14 +339,29 @@ void MainWindow::openFile(const QString &fileName)
 
 void MainWindow::openFileWhenReady(const QString &fileName)
 {
-    // A load request made while another is in progress is ignored, so hold on to it until then
-    if (graphicsView->isLoading()) {
+    // A load request made while another is in progress is ignored, so hold on to the file until
+    // then. Also wait for an open dialog, which may be about to delete or rename the image.
+    if (graphicsView->isLoading() || hasImageDialog()) {
         pendingFile = fileName;
+        pendingFileTimer->start();
         return;
     }
 
     pendingFile.clear();
+    // The window may still have the rotation or flip chosen for the previous image
+    graphicsView->resetOrientation();
     openFile(fileName);
+}
+
+bool MainWindow::hasImageDialog() const
+{
+    const auto dialogs = findChildren<QDialog *>();
+    for (const auto &dialog : dialogs) {
+        // The options don't depend on the image, so they don't need to hold it up
+        if (dialog->isVisible() && dialog->isModal() && !qobject_cast<QVOptionsDialog *>(dialog))
+            return true;
+    }
+    return false;
 }
 
 void MainWindow::openPendingFile()
@@ -427,10 +448,6 @@ void MainWindow::fileChanged()
 
     // repaint to handle error message
     update();
-
-    // Queued so that the current load is completely finished first
-    if (!pendingFile.isEmpty())
-        QTimer::singleShot(0, this, &MainWindow::openPendingFile);
 }
 
 void MainWindow::disableActions()
@@ -847,6 +864,7 @@ void MainWindow::askDeleteFile(bool permanent)
 
     const QFileInfo &fileInfo = getCurrentFileDetails().fileInfo;
     const QString fileName = getCurrentFileDetails().fileInfo.fileName();
+    const QString filePath = fileInfo.absoluteFilePath();
 
     if (!fileInfo.isWritable()) {
         QMessageBox::critical(
@@ -872,8 +890,12 @@ void MainWindow::askDeleteFile(bool permanent)
     if (!permanent)
         msgBox->setCheckBox(new QCheckBox(tr("Do not ask again")));
 
-    connect(msgBox, &QMessageBox::finished, this, [this, msgBox, permanent](int result) {
+    connect(msgBox, &QMessageBox::finished, this, [this, msgBox, permanent, filePath](int result) {
         if (result != QMessageBox::Yes)
+            return;
+
+        // Never delete anything other than the file that was asked about
+        if (getCurrentFileDetails().fileInfo.absoluteFilePath() != filePath)
             return;
 
         if (!permanent) {

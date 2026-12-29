@@ -1,6 +1,8 @@
 #include <QtConcurrent/QtConcurrentRun>
 #include <QtTest>
 #include <QImageWriter>
+#include <QMessageBox>
+#include <QPushButton>
 
 #include "qvapplication.h"
 #include "wallpaper.h"
@@ -107,10 +109,14 @@ private slots:
     void singleInstanceWithoutServer();
     void singleInstanceOwnership();
     void singleInstanceRejectsBadMessages();
+    void singleInstanceIgnoresClientsThatGaveUp();
     void singleInstancePaths();
 
     void reuseWindowDefaultsToOff();
     void reuseWindowOpensInSameWindow();
+    void reuseWindowWaitsForDialogs();
+    void reuseWindowResetsOrientation();
+    void reuseWindowTakesOverOwnership();
     void reuseWindowOffDoesNotListen();
 
 private:
@@ -302,6 +308,22 @@ void FeatureTests::singleInstanceRejectsBadMessages()
     QCOMPARE(spy.count(), 1);
 }
 
+void FeatureTests::singleInstanceIgnoresClientsThatGaveUp()
+{
+    const QString name = uniqueName();
+    SingleInstance owner(name);
+    QVERIFY(owner.startServer());
+    QSignalSpy spy(&owner, &SingleInstance::filesReceived);
+
+    // The owner is not processing events here, so the client times out
+    QVERIFY(SingleInstance(name).send({ "a.png" }, 200) == SingleInstance::SendResult::Failed);
+    QTest::qWait(300);
+    QCOMPARE(spy.count(), 0);
+
+    QVERIFY(sendFromThread(name, { "b.png" }) == SingleInstance::SendResult::Delivered);
+    QTRY_COMPARE(spy.count(), 1);
+}
+
 void FeatureTests::singleInstancePaths()
 {
     QCOMPARE(SingleInstance::absolutePath("a b.png"), QDir::current().absoluteFilePath("a b.png"));
@@ -342,9 +364,76 @@ void FeatureTests::reuseWindowOpensInSameWindow()
     QTRY_COMPARE(loadedName(), QString("second image.png"));
     QVERIFY(!window->windowState().testFlag(Qt::WindowMinimized));
     QCOMPARE(mainWindows().count(), 1);
+}
 
-    QVERIFY(sendFromThread(name, {}) == SingleInstance::SendResult::Delivered);
-    QCOMPARE(mainWindows().count(), 2);
+void FeatureTests::reuseWindowWaitsForDialogs()
+{
+    QVERIFY(testImage(40, 20).save(path("asked.png")));
+    QVERIFY(testImage(50, 30).save(path("incoming.png")));
+    setReuseWindow(true);
+
+    qvApp->openFromOutside({ path("asked.png") });
+    MainWindow *window = mainWindows().first();
+    const auto loadedName = [window]() {
+        return window->getCurrentFileDetails().fileInfo.fileName();
+    };
+    QTRY_VERIFY(window->getCurrentFileDetails().isPixmapLoaded);
+
+    // The file named in the prompt must be the one that is deleted
+    window->askDeleteFile(true);
+    auto *prompt = window->findChild<QMessageBox *>();
+    QVERIFY(prompt);
+    qvApp->openFromOutside({ path("incoming.png") });
+    QTest::qWait(300);
+    QCOMPARE(loadedName(), QString("asked.png"));
+
+    prompt->button(QMessageBox::Yes)->click();
+    QTRY_COMPARE(loadedName(), QString("incoming.png"));
+    QVERIFY(!QFile::exists(path("asked.png")));
+    QVERIFY(QFile::exists(path("incoming.png")));
+
+    // If the image does change behind the prompt, nothing is deleted
+    QVERIFY(testImage(40, 20).save(path("other.png")));
+    window->askDeleteFile(true);
+    const auto prompts = window->findChildren<QMessageBox *>();
+    window->openFile(path("other.png"));
+    QTRY_COMPARE(loadedName(), QString("other.png"));
+    prompts.last()->button(QMessageBox::Yes)->click();
+    QTest::qWait(100);
+    QVERIFY(QFile::exists(path("incoming.png")));
+    QVERIFY(QFile::exists(path("other.png")));
+}
+
+void FeatureTests::reuseWindowResetsOrientation()
+{
+    QVERIFY(testImage(40, 20).save(path("turned.png")));
+    QVERIFY(testImage(60, 30).save(path("upright.png")));
+    setReuseWindow(true);
+
+    qvApp->openFromOutside({ path("turned.png") });
+    MainWindow *window = mainWindows().first();
+    QTRY_VERIFY(window->getCurrentFileDetails().isPixmapLoaded);
+    window->rotateRight();
+    window->mirror();
+    QCOMPARE(window->getCurrentFileDetails().loadedPixmapSize, QSize(20, 40));
+    auto *view = window->findChild<QVGraphicsView *>();
+    QVERIFY(view->transform().m11() < 0);
+
+    qvApp->openFromOutside({ path("upright.png") });
+    QTRY_COMPARE(window->getCurrentFileDetails().loadedPixmapSize, QSize(60, 30));
+    QVERIFY(view->transform().m11() > 0);
+}
+
+void FeatureTests::reuseWindowTakesOverOwnership()
+{
+    SingleInstance other(SingleInstance::defaultName());
+    QVERIFY(other.startServer());
+
+    setReuseWindow(true);
+    QVERIFY(!qvApp->getSingleInstance().isListening());
+
+    other.stopServer();
+    QTRY_VERIFY(qvApp->getSingleInstance().isListening());
 }
 
 void FeatureTests::reuseWindowOffDoesNotListen()

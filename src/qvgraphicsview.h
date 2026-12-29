@@ -50,6 +50,9 @@ public:
     void setSpeed(const int &desiredSpeed);
     void rotateImage(int rotation);
 
+    // Forgets any rotation, mirror or flip, ready for the next image
+    void resetOrientation();
+
     const QVImageCore::FileDetails &getCurrentFileDetails() const
     {
         return imageCore.getCurrentFileDetails();

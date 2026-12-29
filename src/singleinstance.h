@@ -40,7 +40,6 @@ public:
     bool handOff(const QStringList &files);
 
 signals:
-    // An empty list asks for a new empty window
     void filesReceived(const QStringList &files);
 
 private:
