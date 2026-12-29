@@ -76,7 +76,8 @@ endif()
 
 # Add compile definitions
 target_compile_definitions(actionmanagertests PRIVATE
-    "VERSION=${PROJECT_VERSION}"
+    "VERSION=${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}"
+    "QV_VERSION_STRING=\"${PROJECT_VERSION}\""
     QT_DEPRECATED_WARNINGS
     QT_NO_FOREACH
 )

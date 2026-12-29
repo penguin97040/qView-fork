@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(qView VERSION 7.0 LANGUAGES CXX)
+project(qView VERSION 7.1.1 LANGUAGES CXX)
 
 # Optional test building
 option(BUILD_TESTS "Build tests" OFF)
@@ -209,7 +209,9 @@ endif()
 
 # Compile definitions
 target_compile_definitions(${PROJECT_NAME} PRIVATE
-    "VERSION=${PROJECT_VERSION}"
+    # The code compares VERSION as a number, so it only holds the major and minor parts
+    "VERSION=${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}"
+    "QV_VERSION_STRING=\"${PROJECT_VERSION}\""
     QT_DEPRECATED_WARNINGS
     QT_NO_FOREACH
 )
