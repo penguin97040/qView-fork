@@ -110,12 +110,14 @@ private slots:
     void singleInstanceOwnership();
     void singleInstanceRejectsBadMessages();
     void singleInstanceIgnoresClientsThatGaveUp();
+    void singleInstanceNoticesOwnerExiting();
     void singleInstancePaths();
 
     void reuseWindowDefaultsToOff();
     void reuseWindowOpensInSameWindow();
     void reuseWindowWaitsForDialogs();
     void reuseWindowResetsOrientation();
+    void reuseWindowIgnoresOtherDialogs();
     void reuseWindowTakesOverOwnership();
     void reuseWindowOffDoesNotListen();
 
@@ -324,6 +326,27 @@ void FeatureTests::singleInstanceIgnoresClientsThatGaveUp()
     QTRY_COMPARE(spy.count(), 1);
 }
 
+void FeatureTests::singleInstanceNoticesOwnerExiting()
+{
+    const QString name = uniqueName();
+    QLocalServer server;
+    QVERIFY(server.listen(name));
+
+    // Acknowledge the message, then go away without accepting the files
+    connect(&server, &QLocalServer::newConnection, &server, [&server]() {
+        QLocalSocket *socket = server.nextPendingConnection();
+        connect(socket, &QLocalSocket::readyRead, socket, [socket]() {
+            if (socket->readAll().size() > 1) {
+                socket->putChar(0x06);
+                socket->flush();
+            } else {
+                socket->abort();
+            }
+        });
+    });
+    QVERIFY(sendFromThread(name, { "a.png" }) == SingleInstance::SendResult::Failed);
+}
+
 void FeatureTests::singleInstancePaths()
 {
     QCOMPARE(SingleInstance::absolutePath("a b.png"), QDir::current().absoluteFilePath("a b.png"));
@@ -422,6 +445,21 @@ void FeatureTests::reuseWindowResetsOrientation()
     qvApp->openFromOutside({ path("upright.png") });
     QTRY_COMPARE(window->getCurrentFileDetails().loadedPixmapSize, QSize(60, 30));
     QVERIFY(view->transform().m11() > 0);
+}
+
+void FeatureTests::reuseWindowIgnoresOtherDialogs()
+{
+    QVERIFY(testImage(40, 20).save(path("first.png")));
+    QVERIFY(testImage(50, 30).save(path("second.png")));
+    setReuseWindow(true);
+
+    qvApp->openFromOutside({ path("first.png") });
+    MainWindow *window = mainWindows().first();
+    QTRY_VERIFY(window->getCurrentFileDetails().isPixmapLoaded);
+
+    qvApp->openAboutDialog(window);
+    qvApp->openFromOutside({ path("second.png") });
+    QTRY_COMPARE(window->getCurrentFileDetails().fileInfo.fileName(), QString("second.png"));
 }
 
 void FeatureTests::reuseWindowTakesOverOwnership()

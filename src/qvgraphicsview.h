@@ -50,7 +50,7 @@ public:
     void setSpeed(const int &desiredSpeed);
     void rotateImage(int rotation);
 
-    // Forgets any rotation, mirror or flip, ready for the next image
+    // Forgets any rotation, mirror or flip when the next image loads
     void resetOrientation();
 
     const QVImageCore::FileDetails &getCurrentFileDetails() const
@@ -125,6 +125,7 @@ private:
     qreal currentScale;
     QSize scaledSize;
     bool isOriginalSize;
+    bool isFlipResetPending = false;
     QPoint lastZoomEventPos;
     QPointF lastZoomRoundingError;
     QPointF lastScrollRoundingError;

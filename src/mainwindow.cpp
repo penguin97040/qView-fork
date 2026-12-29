@@ -340,8 +340,8 @@ void MainWindow::openFile(const QString &fileName)
 void MainWindow::openFileWhenReady(const QString &fileName)
 {
     // A load request made while another is in progress is ignored, so hold on to the file until
-    // then. Also wait for an open dialog, which may be about to delete or rename the image.
-    if (graphicsView->isLoading() || hasImageDialog()) {
+    // then. Also wait for a dialog that is about to delete, rename or save the current image.
+    if (graphicsView->isLoading() || (imageDialog && imageDialog->isVisible())) {
         pendingFile = fileName;
         pendingFileTimer->start();
         return;
@@ -351,17 +351,6 @@ void MainWindow::openFileWhenReady(const QString &fileName)
     // The window may still have the rotation or flip chosen for the previous image
     graphicsView->resetOrientation();
     openFile(fileName);
-}
-
-bool MainWindow::hasImageDialog() const
-{
-    const auto dialogs = findChildren<QDialog *>();
-    for (const auto &dialog : dialogs) {
-        // The options don't depend on the image, so they don't need to hold it up
-        if (dialog->isVisible() && dialog->isModal() && !qobject_cast<QVOptionsDialog *>(dialog))
-            return true;
-    }
-    return false;
 }
 
 void MainWindow::openPendingFile()
@@ -907,6 +896,7 @@ void MainWindow::askDeleteFile(bool permanent)
         this->deleteFile(permanent);
     });
 
+    imageDialog = msgBox;
     msgBox->open();
 }
 
@@ -1070,6 +1060,7 @@ void MainWindow::rename()
         }
     });
 
+    imageDialog = renameDialog;
     renameDialog->open();
 }
 
@@ -1160,6 +1151,7 @@ void MainWindow::saveFrameAs()
                            + ".png");
     saveDialog->setDefaultSuffix("png");
     saveDialog->setAcceptMode(QFileDialog::AcceptSave);
+    imageDialog = saveDialog;
     saveDialog->open();
     connect(saveDialog, &QFileDialog::fileSelected, this, [=](const QString &fileName) {
         graphicsView->originalSize();

@@ -349,6 +349,13 @@ void QVGraphicsView::reloadFile()
 
 void QVGraphicsView::postLoad()
 {
+    // Left until now so that the previous image doesn't change while the new one loads
+    if (isFlipResetPending) {
+        isFlipResetPending = false;
+        const QTransform current = transform();
+        scale(current.m11() < 0 ? -1 : 1, current.m22() < 0 ? -1 : 1);
+    }
+
     updateLoadedPixmapItem();
     qvApp->getActionManager().addFileToRecentsList(getCurrentFileDetails().fileInfo);
 
@@ -814,7 +821,5 @@ void QVGraphicsView::rotateImage(int rotation)
 void QVGraphicsView::resetOrientation()
 {
     imageCore.resetRotation();
-
-    const QTransform current = transform();
-    scale(current.m11() < 0 ? -1 : 1, current.m22() < 0 ? -1 : 1);
+    isFlipResetPending = true;
 }

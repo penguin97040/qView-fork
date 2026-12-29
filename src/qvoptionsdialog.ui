@@ -345,7 +345,7 @@
           <item row="16" column="1">
            <widget class="QCheckBox" name="reuseWindowCheckbox">
             <property name="toolTip">
-             <string>Opening an image from outside qView shows it in the last used window instead of a new one</string>
+             <string>Opening an image from outside qView shows it in a window that is already open instead of a new one</string>
             </property>
             <property name="text">
              <string>Open images in the &amp;existing window</string>

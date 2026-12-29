@@ -149,8 +149,14 @@ SingleInstance::SendResult SingleInstance::send(const QStringList &files, int ti
         if (!socket.waitForBytesWritten(ConnectTimeoutMs))
             return SendResult::Failed;
     }
-    if (socket.state() != QLocalSocket::UnconnectedState)
-        socket.waitForDisconnected(ConnectTimeoutMs);
+    // Make sure the owner didn't exit before it could act on that. If it is only slow to say so,
+    // it still has the files.
+    while (socket.bytesAvailable() < 1) {
+        if (!socket.waitForReadyRead(ConnectTimeoutMs))
+            break;
+    }
+    if (socket.bytesAvailable() < 1 && socket.state() == QLocalSocket::UnconnectedState)
+        return SendResult::Failed;
 
     return SendResult::Delivered;
 }
@@ -244,9 +250,16 @@ void SingleInstance::readMessage(QLocalSocket *socket)
         if (!socket->getChar(&reply))
             return;
 
-        dropSocket(socket);
-        if (reply == Acknowledgement)
-            emit filesReceived(files);
+        if (reply != Acknowledgement) {
+            dropSocket(socket);
+            return;
+        }
+
+        // The client closes the connection once it has this
+        socket->disconnect(SIGNAL(readyRead()));
+        socket->putChar(Acknowledgement);
+        socket->flush();
+        emit filesReceived(files);
     });
     socket->putChar(Acknowledgement);
     socket->flush();

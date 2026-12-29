@@ -21,7 +21,7 @@ QVApplication::QVApplication(int &argc, char **argv) : QApplication(argc, argv)
             &QVApplication::updateSingleInstance);
     connect(&singleInstance, &SingleInstance::filesReceived, this, &QVApplication::openFromOutside);
     // Another process may own the name now but exit later, so keep trying
-    singleInstanceTimer.setInterval(2000);
+    singleInstanceTimer.setInterval(250);
     connect(&singleInstanceTimer, &QTimer::timeout, this, &QVApplication::updateSingleInstance);
 
 #ifndef QV_DISABLE_ONLINE_VERSION_CHECK

@@ -166,8 +166,8 @@ protected slots:
 private:
     void openPendingFile();
 
-    // Whether a dialog that may act on the current image is open
-    bool hasImageDialog() const;
+    // The last dialog that acts on the current image, which must not change while it is open
+    QPointer<QDialog> imageDialog;
 
     QString pendingFile;
     QTimer *pendingFileTimer;
