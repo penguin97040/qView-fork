@@ -1,0 +1,197 @@
+# Windows x64 installer. A version tag (such as 7.1.1) publishes a release;
+# pull requests build and test only. Release notes come from RELEASE_NOTES.md.
+name: Release
+
+on:
+  push:
+    tags:
+      - '[0-9]+.[0-9]+'
+      - '[0-9]+.[0-9]+.[0-9]+'
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test (Windows x64)
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      qtArch: win64_msvc2022_64 # read by download-plugins.ps1
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Check versions
+        shell: pwsh
+        run: |
+          $cmake = [regex]::Match((Get-Content CMakeLists.txt -Raw), 'project\(\s*qView\s+VERSION\s+([0-9.]+)').Groups[1].Value
+          $iss = [regex]::Match((Get-Content dist/win/qView.iss -Raw), '#define\s+MyAppVersion\s+"([^"]+)"').Groups[1].Value
+          if (-not $cmake) { throw 'No version found in CMakeLists.txt' }
+          if ($cmake -ne $iss) { throw "CMakeLists.txt has version '$cmake' but qView.iss has '$iss'" }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne $cmake) {
+            throw "Tag '$env:GITHUB_REF_NAME' does not match version '$cmake'"
+          }
+          "VERSION=$cmake" >> $env:GITHUB_ENV
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_64
+          cache: true
+          modules: qtimageformats
+
+      - name: Build qView
+        shell: pwsh
+        run: dist/scripts/build.ps1 -CI
+
+      - name: Deploy qView and build the installer
+        shell: pwsh
+        run: |
+          dist/scripts/download-plugins.ps1
+          dist/scripts/windeployqt.ps1
+          if (-not (Test-Path "bin/qView-$env:VERSION-win64.exe")) { throw 'The installer was not built' }
+
+      - name: Run unit tests
+        shell: pwsh
+        env:
+          QV_TEST_WALLPAPER: '1'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cmake -B build-tests -DBUILD_TESTS=ON '-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /EHsc /D_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR'
+          cmake --build build-tests --config Release --parallel
+          ctest --test-dir build-tests -C Release --output-on-failure --no-tests=error
+
+      - name: Download qView 7.1
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          gh release download 7.1 -R jurplel/qView -p qView-7.1-win64.exe -D $env:RUNNER_TEMP
+          $hash = (Get-FileHash "$env:RUNNER_TEMP/qView-7.1-win64.exe" -Algorithm SHA256).Hash
+          if ($hash -ne '081a2adfe9ea9858075099a927a9bc97e3423d2a4aa6d371fae89e9cd113aec7') {
+            throw "Unexpected SHA-256 for qView 7.1: $hash"
+          }
+
+      # Installs qView system-wide, so this is only for a disposable runner
+      - name: Test upgrading from qView 7.1
+        shell: pwsh
+        run: |
+          function Assert($condition, $message) {
+            if (-not $condition) { throw "Upgrade test failed: $message" }
+          }
+
+          function Install($installer, $log, [string[]]$extraArgs) {
+            $arguments = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$log") + $extraArgs
+            $process = Start-Process $installer -ArgumentList $arguments -Wait -PassThru
+            if ($process.ExitCode -ne 0) {
+              Get-Content $log
+              throw "$installer exited with code $($process.ExitCode)"
+            }
+          }
+
+          function Get-UninstallEntries {
+            $roots = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall',
+                     'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall',
+                     'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'
+            foreach ($root in $roots) {
+              Get-ChildItem $root -ErrorAction SilentlyContinue | Get-ItemProperty | Where-Object {
+                $_.PSChildName -like '{A6A9BAAB-C59E-4EAB-ACE1-3EEDE3031880}*' -or $_.DisplayName -like 'qView*'
+              }
+            }
+          }
+
+          function Get-InstalledFiles($directory) {
+            Get-ChildItem $directory -Recurse -File | ForEach-Object { [IO.Path]::GetRelativePath($directory, $_.FullName) }
+          }
+
+          Install "$env:RUNNER_TEMP\qView-7.1-win64.exe" "$env:RUNNER_TEMP\install-7.1.log" '/ALLUSERS'
+          $before = @(Get-UninstallEntries)
+          Assert ($before.Count -eq 1) "expected one entry after installing 7.1, found $($before.Count)"
+          $directory = $before[0].InstallLocation.TrimEnd('\')
+          $exe = Join-Path $directory 'qView.exe'
+          $oldFiles = @(Get-InstalledFiles $directory)
+
+          # Settings that must survive, and no welcome dialog on launch
+          $settings = 'HKCU:\Software\qView\qView'
+          if (-not (Test-Path "$settings\options")) { New-Item "$settings\options" -Force | Out-Null }
+          Set-ItemProperty $settings -Name firstlaunch -Value 'true'
+          Set-ItemProperty "$settings\options" -Name ciUpgradeMarker -Value 'kept'
+
+          # qView is left running to check that the installer closes it
+          $old = Start-Process $exe -PassThru
+          Start-Sleep -Seconds 5
+          Assert (-not $old.HasExited) 'qView 7.1 did not stay running'
+
+          # A plugin that the new version does not ship must not be left behind
+          New-Item "$directory\imageformats\kimg_ci_stale.dll" -ItemType File | Out-Null
+
+          # No /ALLUSERS here: the installer has to pick up the existing mode by itself
+          Install "bin\qView-$env:VERSION-win64.exe" "$env:RUNNER_TEMP\upgrade.log"
+
+          Assert ($old.WaitForExit(10000)) 'the running qView was not closed'
+          $after = @(Get-UninstallEntries)
+          Assert ($after.Count -eq 1) "expected one uninstall entry, found $($after.Count)"
+          Assert ($after[0].PSPath -eq $before[0].PSPath) 'the uninstall entry moved'
+          Assert ($after[0].DisplayVersion -eq $env:VERSION) "DisplayVersion is $($after[0].DisplayVersion)"
+          Assert ($after[0].InstallLocation -eq $before[0].InstallLocation) "InstallLocation is now $($after[0].InstallLocation)"
+          Assert ($after[0].'Inno Setup: Selected Tasks' -eq $before[0].'Inno Setup: Selected Tasks') 'the selected tasks changed'
+          $fileVersion = (Get-Item $exe).VersionInfo.FileVersion
+          Assert ($fileVersion.StartsWith($env:VERSION)) "qView.exe has file version $fileVersion"
+
+          $progIds = Get-Item 'HKLM:\SOFTWARE\Classes\.png\OpenWithProgids'
+          Assert ($progIds.GetValueNames() -contains 'qView.1') 'the .png association is missing'
+          $command = (Get-Item 'HKLM:\SOFTWARE\Classes\qView.1\shell\open\command').GetValue('')
+          Assert ($command -eq "`"$exe`" `"%1`"") "the open command is $command"
+          Assert (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\qView.lnk") 'the Start menu shortcut is missing'
+          Assert ((Get-ItemProperty "$settings\options").ciUpgradeMarker -eq 'kept') 'settings were lost'
+
+          $shipped = @(Get-InstalledFiles (Resolve-Path dist\win\qView-Win64).Path) +
+                     'qView.VisualElementsManifest.xml', 'win-tile-m.png', 'win-tile-s.png'
+          $leftover = @(Get-InstalledFiles $directory | Where-Object { $_ -in $oldFiles -or $_ -like 'imageformats\*' } |
+                        Where-Object { $_ -notin $shipped -and $_ -notlike 'unins*' })
+          Write-Host "Files left over from 7.1: $($leftover.Count)"
+          $leftover | ForEach-Object { Write-Host "  $_" }
+          Assert (-not ($leftover -like 'imageformats\*')) 'stale image plugins were left behind'
+
+          $new = Start-Process $exe -PassThru
+          Start-Sleep -Seconds 5
+          Assert (-not $new.HasExited) 'the upgraded qView did not stay running'
+          Stop-Process -Id $new.Id
+
+      - name: Upload installer
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: qView-installer
+          path: bin/qView-${{ env.VERSION }}-win64.exe
+          if-no-files-found: error
+
+  publish:
+    name: Publish release
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: qView-installer
+          path: installer
+
+      # -R is needed because gh in a fork can default to the parent repository
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" installer/*.exe -R "$REPOSITORY" \
+            --verify-tag --latest --title "qView $GITHUB_REF_NAME" --notes-file RELEASE_NOTES.md

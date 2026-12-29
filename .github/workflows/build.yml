@@ -102,7 +102,7 @@ jobs:
 
   nightly-release:
     needs: build
-    if: github.ref_name == 'main' && github.event_name == 'push'
+    if: github.repository == 'jurplel/qView' && github.ref_name == 'main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - name: Download all artifacts
