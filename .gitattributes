@@ -1,0 +1,16 @@
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.ttf binary
+*.woff2 binary
+*.icns binary
+*.bmp binary
+*.otf binary
+
+# Upstream stores these with CRLF. Leave them as they are, so merges from upstream stay clean.
+dist/linux/com.interversehq.qView.appdata.xml -text
+src/mainwindow.cpp -text
+src/qvinfodialog.cpp -text
+src/qvinfodialog.h -text
+src/qvinfodialog.ui -text
